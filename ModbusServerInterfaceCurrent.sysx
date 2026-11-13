@@ -143,6 +143,7 @@ MODULE ModbusServerInterface(SYSMODULE,VIEWONLY)
                     ErrRaise "ERR_MB_FUNCTION", ID_ERR_MB_FUNCTION,ERRSTR_TASK,MB_FUNCTION_ERR_DESCRIPTION{MB_ILLEGAL_DATA_ADDRESS},"Unknown RPC call.",ERRSTR_UNUSED,ERRSTR_CONTEXT;
                 ENDIF
             ENDIF
+            WaitTime 0.50; ! NOTE: This is a coroutine / loop. the wait time gives it breathing room.
         ENDWHILE
         
     ENDPROC
