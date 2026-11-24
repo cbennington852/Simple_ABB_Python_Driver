@@ -139,6 +139,10 @@ class ABB_Robot():
         result = self.client.read_holding_registers(address=82, count=1)
         return bool(int(result.registers[0]))
 
+    def _get_rpc_state(self):
+        response = self.client.read_holding_registers(self.RPC_ADDRESS , count=1)
+        return response.registers[0]
+
     def _set_rpc_state(self , new_state : int):
         response = self.client.write_register(self.RPC_ADDRESS , new_state)
         print(f"Response: {response}")
