@@ -75,7 +75,7 @@ MODULE ModbusServerInterface(SYSMODULE,VIEWONLY)
     !            TPWrite "Modbus TCP Server connection is lost !";
     !        ENDIF
     !    ENDPROC
-    T_MbServer/MbServerConfig ["10.1.1.53",502,0.01,0,0,0]
+    ! T_MbServer/MbServerConfig ["10.1.1.53",502,0.01,0,0,0]
     
     
     VAR num reg_1 := 0.0;
@@ -119,10 +119,6 @@ MODULE ModbusServerInterface(SYSMODULE,VIEWONLY)
                     target_pos.trans.y := reg_2;
                     target_pos.trans.z := reg_3;
                     
-                    ! Define your angles (in degrees)
-                    !VAR num Yaw_Z   := 90;  ! Rotation around Z axis
-                    !VAR num Pitch_Y := 0;   ! Rotation around Y axis
-                    !VAR num Roll_X  := 45;  ! Rotation around X axis
                     pTarget.robconf := [0, 0, 0, 0]; 
                     pTarget.extax := [9E9, 9E9, 9E9, 9E9, 9E9, 9E9];
                     

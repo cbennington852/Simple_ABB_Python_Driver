@@ -127,35 +127,53 @@ class ABB_Robot():
 
     PROGRAM_STATES = {
         "NO_INSTRUCTION" : 0,
-        "CARTESIAN_MOVE" : 1,
+        "LINEAR_CARTESIAN_MOVE" : 1,
         "JOINT_MOVE" : 2,
+        "JOINT_CARTESIAN_MOVE" : 3
     }
     RPC_ADDRESS = 150
+    DONE_WITH_RPC_ADDRESS = 32
 
 
-
-    def _get_rpc_state(self):
-        response = self.client.read_holding_registers(self.RPC_ADDRESS , count=1)
-        return response.registers[0]
+    def _check_if_done_with_rpc(self) -> bool:
+        result = self.client.read_holding_registers(address=82, count=1)
+        return bool(int(result.registers[0]))
 
     def _set_rpc_state(self , new_state : int):
         response = self.client.write_register(self.RPC_ADDRESS , new_state)
         print(f"Response: {response}")
+
+    def set_speed_state(self , new_speed : str):
+        speed_state_maps = {
+            "v50" : 1,
+            "v100" : 2,
+            "v200" : 3,
+            "v500" : 4,
+            "v1000" : 5
+        }
+
+        if type(new_speed) != str:
+            raise ABB_Robot_Error(f"Error: {new_speed} is not a valid speed. The type is string. Please choose from one in the list --- {speed_state_maps.keys()}")
+
+        if new_speed not in speed_state_maps:
+            raise ABB_Robot_Error(f"Error: {new_speed} is not a valid speed. Please choose from one in the list --- {speed_state_maps.keys()}")
+
+        self.client.write_register(
+            151 , speed_state_maps[new_speed]
+        )
+
 
     @staticmethod
     def _sleep_for_milliseconds(milliseconds_to_sleep : int):
         time.sleep(milliseconds_to_sleep / 1000)
 
     def _wait_until_no_op(self):
-        rpc_state = self._get_rpc_state()
-        while rpc_state != ABB_Robot.PROGRAM_STATES['NO_INSTRUCTION']:
+        while not self._check_if_done_with_rpc():
             ABB_Robot._sleep_for_milliseconds(200)
-            # check rpc
-            rpc_state = self._get_rpc_state()
             # Crash if robot errors mid way thru.
             self.crash_if_robot_is_error()
 
-    def move_to_cartesian(self , cartesian_coords : CartesianPoint):
+    def move_to_cartesian(self , cartesian_coords : CartesianPoint , movement_type : str = "linear"):
         self.crash_if_robot_is_error()
         # RPC_State := MbReadRecvUsrRegUint16(151); ! Modbus 151 is machine state
         # reg_1 := MbReadRecvUsrRegFloat32(162) ! reg 162 - 163
@@ -179,7 +197,12 @@ class ABB_Robot():
             162 , position_data
         )
 
-        self._set_rpc_state(ABB_Robot.PROGRAM_STATES['CARTESIAN_MOVE'])
+        if movement_type == "linear":
+            self._set_rpc_state(ABB_Robot.PROGRAM_STATES['LINEAR_CARTESIAN_MOVE'])
+        elif movement_type == "joint":
+            self._set_rpc_state(ABB_Robot.PROGRAM_STATES['JOINT_CARTESIAN_MOVE'])
+        else:
+            raise ABB_Robot_Error("Error: Invalid movement type. Please choose either \"linear\" or \"joint\" ")
 
         # wait until no op.
         self._wait_until_no_op()
@@ -213,24 +236,3 @@ class ABB_Robot():
             execution_error=execution_error
         )
     
-
-
-# client.write_coil(1, True)
-# result = client.read_coils(1)
-# print(result.bits[0])
-
-
-# MbServerRegsUint16[13-24] with Joint 7-12 value
-
-# Read 10 holding registers starting at address 0
-# client = ModbusTcpClient('10.1.1.53')
-# client.connect()
-
-# time.sleep(1)
-# result = client.read_holding_registers(address=1, count=6)
-# if not result.isError():
-#     print(f"Register values: {result.registers}")
-# else:
-#     print(f"Read error: {result}")
-
-# client.close()
