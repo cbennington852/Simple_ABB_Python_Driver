@@ -1,0 +1,10 @@
+def function(params) -> return_type {
+    $
+        int cooler = 0;
+        bool turtle = False;
+    $
+
+
+    
+
+}

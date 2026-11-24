@@ -127,20 +127,33 @@ class ABB_Robot():
 
     PROGRAM_STATES = {
         "NO_INSTRUCTION" : 0,
-        "MOVE_L_CARTESIAN_MOVE" : 1,
-        "MOVE_J_CARTESIAN_MOVE" : 2,
+        "CARTESIAN_MOVE" : 1,
+        "JOINT_MOVE" : 2,
     }
     RPC_ADDRESS = 150
 
 
 
     def _get_rpc_state(self):
-        response = self.client.read_holding_registers(150 , count=1)
+        response = self.client.read_holding_registers(self.RPC_ADDRESS , count=1)
         return response.registers[0]
 
     def _set_rpc_state(self , new_state : int):
         response = self.client.write_register(self.RPC_ADDRESS , new_state)
         print(f"Response: {response}")
+
+    @staticmethod
+    def _sleep_for_milliseconds(milliseconds_to_sleep : int):
+        time.sleep(milliseconds_to_sleep / 1000)
+
+    def _wait_until_no_op(self):
+        rpc_state = self._get_rpc_state()
+        while rpc_state != ABB_Robot.PROGRAM_STATES['NO_INSTRUCTION']:
+            ABB_Robot._sleep_for_milliseconds(200)
+            # check rpc
+            rpc_state = self._get_rpc_state()
+            # Crash if robot errors mid way thru.
+            self.crash_if_robot_is_error()
 
     def move_to_cartesian(self , cartesian_coords : CartesianPoint):
         self.crash_if_robot_is_error()
@@ -157,16 +170,22 @@ class ABB_Robot():
             *ABB_Robot._convert_float32_to_unit16(cartesian_coords.x),
             *ABB_Robot._convert_float32_to_unit16(cartesian_coords.y),
             *ABB_Robot._convert_float32_to_unit16(cartesian_coords.z),
-            *ABB_Robot._convert_float32_to_unit16(cartesian_coords.rx),
-            *ABB_Robot._convert_float32_to_unit16(cartesian_coords.ry),
             *ABB_Robot._convert_float32_to_unit16(cartesian_coords.rz),
+            *ABB_Robot._convert_float32_to_unit16(cartesian_coords.ry),
+            *ABB_Robot._convert_float32_to_unit16(cartesian_coords.rx),
         ]
         print(f"Positional Data --- {position_data}")
         self.client.write_registers(
             162 , position_data
         )
 
-        self._set_rpc_state(1)
+        self._set_rpc_state(ABB_Robot.PROGRAM_STATES['CARTESIAN_MOVE'])
+
+        # wait until no op.
+        self._wait_until_no_op()
+
+
+    
 
     def crash_if_robot_is_error(self):
         rob_state = self.read_robot_system_data()
