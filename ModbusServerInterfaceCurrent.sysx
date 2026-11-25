@@ -34,15 +34,16 @@ MODULE ModbusServerInterface(SYSMODULE,VIEWONLY)
     !************************************************************
 
     !****************** SHARED REGS******************************
-    PERS num MbServerRegsUint16{300};
+    ! Example from online is wrong..... Fuck ABB Engineers
+    ! PERS num MbServerRegsUint16{300};
     !******** MbServer Task Read/Write Multi REGS LOCK **********
-    PERS bool Reading32Flag;
-    PERS bool Writing32Flag;
+    ! PERS bool Reading32Flag;
+    ! PERS bool Writing32Flag;
     !************************************************************
 
     !********************SHARED DATA*****************************
     ! [MbServerStatus]: The flag of Server Status,when Status Connected, MbServerStatusis TRUE
-    PERS bool MbServerStatus;
+    ! PERS bool MbServerStatus;
     !************************************************************
     ! When modify Modbus Server IP address as Robot WAN IP, Enabling Rapidsocket in firewall and WARMSTART are REQUIRED!
     ! T_MbServer/MbServerConfig ["192.168.125.1",502,0.01,0,0,0]
@@ -75,7 +76,7 @@ MODULE ModbusServerInterface(SYSMODULE,VIEWONLY)
     !            TPWrite "Modbus TCP Server connection is lost !";
     !        ENDIF
     !    ENDPROC
-    T_MbServer/MbServerConfig ["10.1.1.53",502,0.01,0,0,0]
+    ! T_MbServer/MbServerConfig ["10.1.1.53",502,0.01,0,0,0]
     
     
     VAR num reg_1 := 0.0;
@@ -94,7 +95,7 @@ MODULE ModbusServerInterface(SYSMODULE,VIEWONLY)
         ! Here is where some code can be written.
         
         WHILE TRUE DO
-            IF IsMbServerConnected = TRUE THEN
+            IF IsMbServerConnected() = TRUE THEN
                 ! Poll the machine State.
                 RPC_State := MbReadRecvUsrRegUint16(151); ! Modbus 151 is machine state
                 
@@ -123,8 +124,8 @@ MODULE ModbusServerInterface(SYSMODULE,VIEWONLY)
                     !VAR num Yaw_Z   := 90;  ! Rotation around Z axis
                     !VAR num Pitch_Y := 0;   ! Rotation around Y axis
                     !VAR num Roll_X  := 45;  ! Rotation around X axis
-                    pTarget.robconf := [0, 0, 0, 0]; 
-                    pTarget.extax := [9E9, 9E9, 9E9, 9E9, 9E9, 9E9];
+                    target_pos.robconf := [0, 0, 0, 0]; 
+                    target_pos.extax := [9E9, 9E9, 9E9, 9E9, 9E9, 9E9];
                     
                     ! Assign the converted quaternion directly to the target's rotation component (.rot)
                     target_pos.rot := OrientZYX(reg_4, reg_5, reg_6);
@@ -143,6 +144,8 @@ MODULE ModbusServerInterface(SYSMODULE,VIEWONLY)
                     ErrRaise "ERR_MB_FUNCTION", ID_ERR_MB_FUNCTION,ERRSTR_TASK,MB_FUNCTION_ERR_DESCRIPTION{MB_ILLEGAL_DATA_ADDRESS},"Unknown RPC call.",ERRSTR_UNUSED,ERRSTR_CONTEXT;
                 ENDIF
             ENDIF
+
+            WaitTime 0.5;
         ENDWHILE
         
     ENDPROC

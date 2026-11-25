@@ -1,0 +1,79 @@
+MODULE MainModule
+    
+    ! Write Registers
+    PERS num reg1 := 0;
+    PERS num reg2 := 0;
+    PERS num reg3 := 0;
+    PERS num reg4 := 0;
+    PERS num reg5 := 0;
+    PERS num reg6 := 0;
+    
+    ! Read Cart Registers
+    PERS num rax_1 := 0;
+    PERS num rax_2 := 0;
+    PERS num rax_3 := 0;
+    PERS num rax_4 := 0;
+    PERS num rax_5 := 0;
+    PERS num rax_6 := 0;
+    
+
+    
+    
+    
+    VAR robtarget target_pos;
+    VAR jointtarget current_joints;
+    
+    ! State Current
+    VAR num RPC_State := 0;
+
+    PROC main()
+        WHILE TRUE DO
+            ! Update Read Values
+            current_joints := CJointT();
+
+            ! Extract individual robot axis angles (1 through 6)
+            rax_1 := current_joints.robax.rax_1;
+            rax_2 := current_joints.robax.rax_2;
+            rax_3 := current_joints.robax.rax_3;
+            rax_4 := current_joints.robax.rax_4;
+            rax_5 := current_joints.robax.rax_5;
+            rax_6 := current_joints.robax.rax_6;
+            
+            
+            IF RPC_State = 0 THEN
+                ! Cartesian Move
+            ELSEIF RPC_State = 1 THEN
+                !  Grab the current position to inherit correct orientation (q1-q4) and axes
+                target_pos := CRobT(\Tool:=tool0 \WObj:=wobj0);
+                
+                !  Assign your float values to the X, Y, and Z Cartesian coordinates
+                target_pos.trans.x := reg_1;
+                target_pos.trans.y := reg_2;
+                target_pos.trans.z := reg_3;
+                
+                ! Define your angles (in degrees)
+                !VAR num Yaw_Z   := 90;  ! Rotation around Z axis
+                !VAR num Pitch_Y := 0;   ! Rotation around Y axis
+                !VAR num Roll_X  := 45;  ! Rotation around X axis
+                target_pos.robconf := [0, 0, 0, 0]; 
+                target_pos.extax := [9E9, 9E9, 9E9, 9E9, 9E9, 9E9];
+                
+                ! Assign the converted quaternion directly to the target's rotation component (.rot)
+                target_pos.rot := OrientZYX(reg_4, reg_5, reg_6);
+                
+                ! Execute the rapid joint move
+                ! fine = stop exactly at the point, tool0 = default tool
+                MoveJ target_pos, v400, fine, tool0\WObj:=wobj0;
+                
+                RPC_State := 0;
+            ! Joint Move
+            ELSEIF RPC_State = 2 THEN
+                RPC_State := 0;
+            ELSE
+                TPWrite "Error RPC State";
+            ENDIF
+            
+            WaitTime 0.1;
+        ENDWHILE
+    ENDPROC
+ENDMODULE
