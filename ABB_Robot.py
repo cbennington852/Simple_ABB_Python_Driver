@@ -1,8 +1,18 @@
 from pymodbus.client import ModbusTcpClient
 import time
 import numpy as np
+from typing import NamedTuple
 
-class CartesianPoint():
+class ABB_Robot_Error(Exception):
+    pass
+
+class RobotSystemState(NamedTuple):
+    motors_on : bool
+    auto_on : bool
+    cycle_on : bool
+    execution_error : bool
+
+class CartesianPoint:
     def __init__(self, x, y, z, rz, ry, rx):
         self.x = x
         self.y = y
@@ -61,12 +71,14 @@ class ABB_Robot():
     # NOTE:
         # 2 Regs => 1 float32
         # They are packing bytes
-
+    
+    @staticmethod
     def _convert_uint16_to_float32(uint_array : list[int]) -> float:
         raw_bytes = np.array(uint_array, dtype=np.uint16)  # Bits representing 2.0
         float32_val = raw_bytes.view(np.float32)
         return float(float32_val[0])
 
+    @staticmethod
     def _convert_float32_to_unit16(float_val : float) -> list[int]:
         float_arr = np.array([float_val], dtype=np.float32)
         uint16_arr = float_arr.view(np.uint16).reshape(-1, 2)
@@ -76,7 +88,7 @@ class ABB_Robot():
     def _read_encoded_registers_as_float(self , address, count=2) -> float:
         response = self.client.read_holding_registers(address=address, count=count)
         print(f"Input Registers :{response.registers}")
-        return ABB_Robot._convert_uint16_to_float32(response.registers)
+        return ABB_Robot._convert_uint16_to_float32(list(response.registers))
 
 
     def get_current_cartesian(self) -> CartesianPoint:
@@ -92,7 +104,7 @@ class ABB_Robot():
                 rx=self.client.convert_from_registers(result.registers[10:12], data_type=self.client.DATATYPE.FLOAT32),
             )
         else:
-            print("Error reading holding registers.")
+            raise ABB_Robot_Error(f"Unable to read holding registers")
 
     def get_speed(self) -> float:
         return self._read_encoded_registers_as_float(37)
@@ -110,27 +122,63 @@ class ABB_Robot():
                 rax_6=self.client.convert_from_registers(result.registers[10:12], data_type=self.client.DATATYPE.FLOAT32),
             )
         else:
-            print("Error reading holding registers.")
+            raise ABB_Robot_Error(f"Unable to read holding registers")
 
 
     PROGRAM_STATES = {
         "NO_INSTRUCTION" : 0,
-        "MOVE_L_CARTESIAN_MOVE" : 1,
-        "MOVE_J_CARTESIAN_MOVE" : 2,
+        "LINEAR_CARTESIAN_MOVE" : 1,
+        "JOINT_MOVE" : 2,
+        "JOINT_CARTESIAN_MOVE" : 3
     }
     RPC_ADDRESS = 150
+    DONE_WITH_RPC_ADDRESS = 32
 
 
+    def _check_if_done_with_rpc(self) -> bool:
+        result = self.client.read_holding_registers(address=82, count=1)
+        return bool(int(result.registers[0]))
 
     def _get_rpc_state(self):
-        response = self.client.read_holding_registers(150 , count=1)
+        response = self.client.read_holding_registers(self.RPC_ADDRESS , count=1)
         return response.registers[0]
 
     def _set_rpc_state(self , new_state : int):
         response = self.client.write_register(self.RPC_ADDRESS , new_state)
         print(f"Response: {response}")
 
-    def move_to_cartesian(self , cartesian_coords : CartesianPoint):
+    def set_speed_state(self , new_speed : str):
+        speed_state_maps = {
+            "v50" : 1,
+            "v100" : 2,
+            "v200" : 3,
+            "v500" : 4,
+            "v1000" : 5
+        }
+
+        if type(new_speed) != str:
+            raise ABB_Robot_Error(f"Error: {new_speed} is not a valid speed. The type is string. Please choose from one in the list --- {speed_state_maps.keys()}")
+
+        if new_speed not in speed_state_maps:
+            raise ABB_Robot_Error(f"Error: {new_speed} is not a valid speed. Please choose from one in the list --- {speed_state_maps.keys()}")
+
+        self.client.write_register(
+            151 , speed_state_maps[new_speed]
+        )
+
+
+    @staticmethod
+    def _sleep_for_milliseconds(milliseconds_to_sleep : int):
+        time.sleep(milliseconds_to_sleep / 1000)
+
+    def _wait_until_no_op(self):
+        while not self._check_if_done_with_rpc():
+            ABB_Robot._sleep_for_milliseconds(200)
+            # Crash if robot errors mid way thru.
+            self.crash_if_robot_is_error()
+
+    def move_to_cartesian(self , cartesian_coords : CartesianPoint , movement_type : str = "linear"):
+        self.crash_if_robot_is_error()
         # RPC_State := MbReadRecvUsrRegUint16(151); ! Modbus 151 is machine state
         # reg_1 := MbReadRecvUsrRegFloat32(162) ! reg 162 - 163
         # reg_2 := MbReadRecvUsrRegFloat32(164) ! reg 164 - 165
@@ -144,40 +192,51 @@ class ABB_Robot():
             *ABB_Robot._convert_float32_to_unit16(cartesian_coords.x),
             *ABB_Robot._convert_float32_to_unit16(cartesian_coords.y),
             *ABB_Robot._convert_float32_to_unit16(cartesian_coords.z),
-            *ABB_Robot._convert_float32_to_unit16(cartesian_coords.rx),
-            *ABB_Robot._convert_float32_to_unit16(cartesian_coords.ry),
             *ABB_Robot._convert_float32_to_unit16(cartesian_coords.rz),
+            *ABB_Robot._convert_float32_to_unit16(cartesian_coords.ry),
+            *ABB_Robot._convert_float32_to_unit16(cartesian_coords.rx),
         ]
         print(f"Positional Data --- {position_data}")
         self.client.write_registers(
             162 , position_data
         )
 
-        self._set_rpc_state(1)
+        if movement_type == "linear":
+            self._set_rpc_state(ABB_Robot.PROGRAM_STATES['LINEAR_CARTESIAN_MOVE'])
+        elif movement_type == "joint":
+            self._set_rpc_state(ABB_Robot.PROGRAM_STATES['JOINT_CARTESIAN_MOVE'])
+        else:
+            raise ABB_Robot_Error("Error: Invalid movement type. Please choose either \"linear\" or \"joint\" ")
 
+        # wait until no op.
+        self._wait_until_no_op()
 
-    # Lets do some Definitions: Our Defined Registers we can use range from  150 - 299
 
     
+
+    def crash_if_robot_is_error(self):
+        rob_state = self.read_robot_system_data()
+        if rob_state.execution_error:
+            raise ABB_Robot_Error("The ABB robot is currently in an error state, please check flex pendant for more details.")
+        if rob_state.auto_on == False:
+            raise ABB_Robot_Error("The ABB robot is not currently in Auto mode. Please use the flex pendant to set it to auto mode.")
+
+    def read_robot_system_data(self) -> RobotSystemState:
+        result = self.client.read_coils(address=0, count=32)
+
+        if result.isError():
+            raise ABB_Robot_Error("Unable to read robot system data.")
+
+        # Extract the bit array list (booleans)
+        coils = result.bits
+        motors_on = coils[0]
+        auto_on = coils[1]
+        cycle_on = coils[2]
+        execution_error = coils[3]
+        return RobotSystemState(
+            motors_on=motors_on,
+            auto_on=auto_on,
+            cycle_on=cycle_on,
+            execution_error=execution_error
+        )
     
-
-
-# client.write_coil(1, True)
-# result = client.read_coils(1)
-# print(result.bits[0])
-
-
-# MbServerRegsUint16[13-24] with Joint 7-12 value
-
-# Read 10 holding registers starting at address 0
-# client = ModbusTcpClient('10.1.1.53')
-# client.connect()
-
-# time.sleep(1)
-# result = client.read_holding_registers(address=1, count=6)
-# if not result.isError():
-#     print(f"Register values: {result.registers}")
-# else:
-#     print(f"Read error: {result}")
-
-# client.close()

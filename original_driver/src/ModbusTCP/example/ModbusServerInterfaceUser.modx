@@ -1,0 +1,192 @@
+MODULE ModbusServerInterfaceUser
+    !************************************************************
+    ! Example code to use the MobusTCP Server Interface to read and write coils and registers in motion task.
+    !************************************************************
+
+    !********************COIL ADDRESS TABLE**********************
+    ! Type     Address   Access      Description
+    ! Coil     0-15      Read        DO Signals  [0]MotorsOn  [1]AutoOn  [2]CycleOn  [3]ExecutionError
+    ! Coil     16-31     Read&Write  DI Signals, [16]MotorsOn [17]MotorsOff [18]PPToMain [19]Start [20]Stop 
+    ! Coil     32-95     Read        DO Signals
+    ! Coil     96-159    Read&Write  DI Signals
+    !************************************************************
+    ! Virtual/MB_Device/IO signals
+    !************************************************************
+
+    !*******************REGS ADDRESS TABLE***********************
+    ! Type     Format     Modbus Address   Access      Description
+    ! Regs     Uint16     0-37             Read        0-37 read-only system holding register, reserved for robot system data,follow IEEE754, 2 Regs => 1 float32
+    !                                                  [0][1]ROB1_J1    [2][3]ROB1_J2    [4][5]ROB1_J3    [6][7]ROB1_J4    [8][9]ROB1_J5   [10][11]ROB1_J6
+    !                                                  [12][13]ROB1_EXA [14][15]ROB1_EXB [16][17]ROB1_EXC [18][19]ROB1_EXD [20][21]ROB1_EXE [22][23]ROB1_EXF
+    !                                                  [24][25]ROB1_X   [26][27]ROB1_Y   [28][29]ROB1_Z   [30][31]ROB1_Rz  [32][33]ROB1_Ry  [34][35]ROB1_Rx  [36][37]ROB1_v
+    ! Regs     Uint16    38-49             Read        read-only system holding register,, reserved for robot system data,follow IEEE754, 2 Regs => 1 float32
+    ! Regs     Uint16    50-149            Read        read-only user-Send holding register
+    ! Regs     Uint16    150-299           Write       read/write user-Rcev holding register
+    !****************** SHARED REGS******************************
+    !PERS num MbServerRegsUint16{300};
+    !************************************************************
+
+    !************************************************************
+    ! When modify Modbus Server IP address as Robot WAN IP, Enabling Rapidsocket in firewall and WARMSTART are REQUIRED!
+    ! 根据实际，如果机器人使用WAN口作为ModbusTCP Server IP地址，在TPU修改后台任务IP地址和防火墙后重启。
+    ! T_MbServer/MbServerConfig ["192.168.125.1",502,0.01,0,0,0]
+
+
+    FUNC speeddata IntToSpeed(num nCode)
+        TEST nCode
+            CASE 1:
+                RETURN v50;
+            CASE 2:
+                RETURN v100;
+            CASE 3:
+                RETURN v200;
+            CASE 4:
+                RETURN v500;
+            CASE 5:
+                RETURN v1000;
+            DEFAULT:
+                ! Safe fallback if an unknown/out-of-range integer arrives
+                RETURN v100;
+        ENDTEST
+    ENDFUNC
+
+    
+    PROC ModbusServerExample()
+        VAR num reg_1 := 0.0;
+        VAR num reg_2 := 0.0;
+        VAR num reg_3 := 0.0;
+        VAR num reg_4 := 0.0;
+        VAR num reg_5 := 0.0;
+        VAR num reg_6 := 0.0;
+        VAR robtarget target_pos := [[0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0], [9E9, 9E9, 9E9, 9E9, 9E9, 9E9]];
+        VAR jointtarget jtTarget := [[0, 0, 0, 0, 0, 0], [9E9, 9E9, 9E9, 9E9, 9E9, 9E9]];
+        VAR num RPC_State := 0; ! unit-16
+        VAR num Done_With_RPC := 1;
+        VAR num SPEED_State := 0;
+        VAR speeddata sdResult := v100;
+        
+        IF IsMbServerConnected() THEN
+            ! Set Coil 32, 设置mb_do32 为1
+            ! SetDO mb_do32,1;
+            
+            ! ! Read Coil 96, 读取输入信号mb_di96
+            ! signalVal:=mb_dI96;
+
+            ! ! Write -12345 (int16) to register 80
+            ! ! 向地址80寄存器写入 带符号 -12345
+            ! MbUpdateSendRegisterInt16 80,-12345;
+
+            ! ! Write 54321 (uint16) to register 82
+            ! ! 向地址82寄存器写入 无符号 54321
+            ! MbUpdateSendRegisterUint16 82,54321;
+
+            ! ! Write -8000000 (int32) to 2 registers 84,85
+            ! ! 向连续两个寄存器84，85写入 带符号 -8000000
+            ! MbUpdateSendRegisterInt32 84,-8000000;
+
+            ! ! Write 8000000 (uint32) to 2 registers 88,89
+            ! ! 向连续两个寄存器88，89写入 无符号 8000000
+            ! MbUpdateSendRegisterUint32 88,8000000;
+
+            ! ! Write 123.456 (float32) to 2 registers 91,92
+            ! ! 向连续两个寄存器91，92写入 实数123.456
+            ! MbUpdateSendRegisterFloat32 91,123.456;
+
+            ! ! Read register 152 and convert to a signed 16-bit integer
+            ! ! 从地址152寄存器读取并转为带符号16bit整数
+            ! int16_val:=MbReadRecvUsrRegInt16(152);
+
+            ! ! Read register 154 and convert to an unsigned 16-bit integer
+            ! ! 从地址154寄存器读取并转为无符号16bit整数
+            ! uint16_val:=MbReadRecvUsrRegUint16(154);
+
+            ! ! Read registers 156,157 and convert to a signed 32-bit integer
+            ! ! 从连续寄存器156，157读取并转为带符号32bit整数
+            ! int32_val:=MbReadRecvUsrRegInt32(156);
+
+            ! ! Read registers 158,159 and convert to an unsigned 32-bit integer
+            ! ! 从连续寄存器158，159读取并转为无符号32bit整数
+            ! uint32_val:=MbReadRecvUsrRegUint32(158);
+
+            ! ! Read registers 160,161 and convert to float number
+            ! ! 从连续寄存器160，161读取并转为实数
+            ! float32_val:=MbReadRecvUsrRegFloat32(160);
+
+            ! My Program !!!! ======================
+            
+            
+            WHILE TRUE DO
+                ! Poll the machine State.
+                RPC_State := MbReadRecvUsrRegUint16(151); ! Modbus 151 is machine state
+
+                SPEED_State := MbReadRecvUsrRegUint16(152); ! Modbus 152 is speed state.
+                sdResult := IntToSpeed(SPEED_State);
+                
+                ! Poll our Registers. Note: These are being wielded more like assembly registers.
+                reg_1 := MbReadRecvUsrRegFloat32(161); ! reg 162 - 163
+                reg_2 := MbReadRecvUsrRegFloat32(163); ! reg 164 - 165
+                reg_3 := MbReadRecvUsrRegFloat32(165); ! reg 166 - 167
+                reg_4 := MbReadRecvUsrRegFloat32(167); ! reg 168 - 169
+                reg_5 := MbReadRecvUsrRegFloat32(169); ! reg 170 - 171
+                reg_6 := MbReadRecvUsrRegFloat32(171); ! reg 172 - 173
+                
+                ! No Operation. 
+                IF RPC_State = 0 THEN
+
+                ! Cartesian Move 
+                ELSEIF RPC_State = 1 OR RPC_State = 3 THEN
+                    Done_With_RPC := False;
+
+                    target_pos := CRobT(\Tool:=tool0 \WObj:=wobj0);
+                    
+                    target_pos.trans.x := reg_1;
+                    target_pos.trans.y := reg_2;
+                    target_pos.trans.z := reg_3;
+                    
+                    ! target_pos.robconf := [0, 0, 0, 0]; 
+                    target_pos.extax := [9E9, 9E9, 9E9, 9E9, 9E9, 9E9];
+                    
+                    target_pos.rot := OrientZYX(reg_4, reg_5, reg_6);
+                    
+                    IF RPC_State = 1 THEN
+                        ! Cartesian Move (Joint Style)
+                        MoveJ target_pos, sdResult, fine, tool0\WObj:=wobj0;
+                    ELSE
+                        ! Cartesian Move (Linear Style)
+                        MoveL target_pos, sdResult, fine, tool0\WObj:=wobj0;
+                    ENDIF
+                    
+                    Done_With_RPC := True;
+                    RPC_State := 0;
+                ! Joint Move
+                ELSEIF RPC_State = 2 THEN
+                    Done_With_RPC := False;
+
+                    jtTarget.robax.rax_1 := reg_1;
+                    jtTarget.robax.rax_2 := reg_2;
+                    jtTarget.robax.rax_3 := reg_3;
+                    jtTarget.robax.rax_4 := reg_4;
+                    jtTarget.robax.rax_5 := reg_5;
+                    jtTarget.robax.rax_6 := reg_6;
+
+                    MoveAbsJ jtTarget, sdResult, fine, tool0\WObj:=wobj0;
+
+                    Done_With_RPC := True;
+                    RPC_State := 0;
+                ELSE
+                    TPWrite "Unknown RPC state: " \Num:=RPC_State;    
+                ENDIF
+
+                ! Inform the controller of the result. Sending data.
+                Done_With_RPC = MbUpdateSendRegisterUint16( 82 ,  Done_With_RPC ); ! 1 = True , 0 = False
+
+                ! NOTE: This is a coroutine / loop. the wait time gives it breathing room.
+                WaitTime 0.2; 
+            ENDWHILE
+
+
+        ELSE
+            TPWrite "Modbus TCP Server connection is lost !";
+        ENDIF
+    ENDPROC
+ENDMODULE
