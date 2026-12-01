@@ -1,27 +1,35 @@
 MODULE MainModule
     
     ! Write Registers
-    PERS num reg1 := 0;
-    PERS num reg2 := 0;
-    PERS num reg3 := 0;
-    PERS num reg4 := 0;
-    PERS num reg5 := 0;
-    PERS num reg6 := 0;
+    PERS num reg_1 := -418.75;
+    PERS num reg_2 := 18.9896;
+    PERS num reg_3 := 716.187;
+    PERS num reg_4 := 0.0434374;
+    PERS num reg_5 := -0.732792;
+    PERS num reg_6 := -0.0799505;
+    PERS num reg_7 := 0;
+    
     
     ! Read Cart Registers
-    PERS num rax_1 := 0;
-    PERS num rax_2 := 0;
-    PERS num rax_3 := 0;
-    PERS num rax_4 := 0;
-    PERS num rax_5 := 0;
-    PERS num rax_6 := 0;
+    PERS num rax_1 := -17.3698;
+    PERS num rax_2 := 13.9474;
+    PERS num rax_3 := -204.507;
+    PERS num rax_4 := 104.282;
+    PERS num rax_5 := -20.4928;
+    PERS num rax_6 := 63.0837;
     
+    PERS num pos_x := 0;
+    PERS num pos_y := 0;
+    PERS num pos_z := 0;
+    PERS num rot_q1 := 0;
+    PERS num rot_q2 := 0;
+    PERS num rot_q3 := 0;
+    PERS num rot_q4 := 0;
 
-    
-    
-    
     VAR robtarget target_pos;
     VAR jointtarget current_joints;
+    
+    VAR robtarget current_pos;
     
     ! State Current
     VAR num RPC_State := 0;
@@ -30,7 +38,16 @@ MODULE MainModule
         WHILE TRUE DO
             ! Update Read Values
             current_joints := CJointT();
-
+            current_pos := CRobT(\Tool:=tool1 \WObj:=wobj0);
+            
+            pos_x := current_pos.trans.x;
+            pos_y := current_pos.trans.y;
+            pos_z := current_pos.trans.z;
+            rot_q1 := current_pos.rot.q1;
+            rot_q2 := current_pos.rot.q2;
+            rot_q3 := current_pos.rot.q3;
+            rot_q4 := current_pos.rot.q4;
+            
             ! Extract individual robot axis angles (1 through 6)
             rax_1 := current_joints.robax.rax_1;
             rax_2 := current_joints.robax.rax_2;
@@ -59,7 +76,10 @@ MODULE MainModule
                 target_pos.extax := [9E9, 9E9, 9E9, 9E9, 9E9, 9E9];
                 
                 ! Assign the converted quaternion directly to the target's rotation component (.rot)
-                target_pos.rot := OrientZYX(reg_4, reg_5, reg_6);
+                target_pos.rot.q1 := reg_4;
+                target_pos.rot.q2 := reg_5;
+                target_pos.rot.q3 := reg_6;
+                target_pos.rot.q4 := reg_7;
                 
                 ! Execute the rapid joint move
                 ! fine = stop exactly at the point, tool0 = default tool
@@ -68,6 +88,15 @@ MODULE MainModule
                 RPC_State := 0;
             ! Joint Move
             ELSEIF RPC_State = 2 THEN
+                current_joints.robax.rax_1 := reg_1;
+                current_joints.robax.rax_2 := reg_2;
+                current_joints.robax.rax_3 := reg_3;
+                current_joints.robax.rax_4 := reg_4;
+                current_joints.robax.rax_5 := reg_5;
+                current_joints.robax.rax_6 := reg_6;
+                
+                MoveAbsJ current_joints, v400, fine, tool0\WObj:=wobj0;
+                
                 RPC_State := 0;
             ELSE
                 TPWrite "Error RPC State";

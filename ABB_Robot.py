@@ -172,13 +172,13 @@ class ABB_Robot():
         )
 
     def move_to_cartesian_pose(self , target_pos : CartesianPoint):
-        self._set_rapid_value(self.TASK , self.MODULE , "reg1" , str(target_pos.x))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg2" , str(target_pos.y))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg3" , str(target_pos.z))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg4" , str(target_pos.q1))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg5" , str(target_pos.q2))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg6" , str(target_pos.q3))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg7" , str(target_pos.q4))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_1" , str(target_pos.x))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_2" , str(target_pos.y))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_3" , str(target_pos.z))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_4" , str(target_pos.q1))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_5" , str(target_pos.q2))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_6" , str(target_pos.q3))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_7" , str(target_pos.q4))
 
         self._set_rapid_value(self.TASK , self.MODULE , "RPC_State" , '1')
         curr_rpc = self._get_rapid_raw_value(self.TASK , self.MODULE , "RPC_State")
@@ -188,12 +188,12 @@ class ABB_Robot():
             print(f"Current RPC: {curr_rpc}")
 
     def move_to_joint_pose(self , target_pos : JointTarget):
-        self._set_rapid_value(self.TASK , self.MODULE , "reg1" , str(target_pos.rax_1))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg2" , str(target_pos.rax_2))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg3" , str(target_pos.rax_3))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg4" , str(target_pos.rax_4))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg5" , str(target_pos.rax_5))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg6" , str(target_pos.rax_6))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_1" , str(target_pos.rax_1))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_2" , str(target_pos.rax_2))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_3" , str(target_pos.rax_3))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_4" , str(target_pos.rax_4))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_5" , str(target_pos.rax_5))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg_6" , str(target_pos.rax_6))
 
         self._set_rapid_value(self.TASK , self.MODULE , "RPC_State" , '2')
         while self._get_rapid_raw_value(self.TASK , self.MODULE , "RPC_State") != '0':
