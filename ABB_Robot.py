@@ -5,22 +5,22 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 import time
 import numpy as np
 from typing import NamedTuple
-
+import sys
 
 class CartesianPoint:
-    def __init__(self, x, y, z, rot_q1, rot_q2, rot_q3 , rot_q4):
+    def __init__(self, x, y, z, q1, q2, q3 , q4):
         self.x = x
         self.y = y
         self.z = z
-        self.rot_q1 = rot_q1
-        self.rot_q2 = rot_q2
-        self.rot_q3 = rot_q3
-        self.rot_q4 = rot_q4
+        self.q1 = q1
+        self.q2 = q2
+        self.q3 = q3
+        self.q4 = q4
 
 
     def __str__(self):
         return (f"CartesianPoint(x={self.x}, y={self.y}, z={self.z}, "
-            f"q1={self.rot_q1}, q2={self.rot_q2}, q3={self.rot_q3}, q4={self.rot_q4},)")
+            f"q1={self.q1}, q2={self.q2}, q3={self.q3}, q4={self.q4},)")
 
 class JointTarget:
     def __init__(self, rax_1, rax_2, rax_3, rax_4, rax_5, rax_6):
@@ -63,13 +63,32 @@ class ABB_Robot():
         self.session = requests.Session()
         self.session.auth = HTTPBasicAuth(username, password)
         self.session.verify = False
+        self._closed = False
         if self._request_mastership():
             pass
         else:
             raise ValueError("Mastership Request Failed.")
 
-    def __del__(self):
+    def close(self):
+        if self._closed:
+            return
+        self._closed = True
         self._release_mastership()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+        return False
+
+    def __del__(self):
+        if getattr(sys, "is_finalizing", lambda: True)():
+            return
+        try:
+            self.close()
+        except Exception:
+            pass
 
 
     def _request_mastership(self) -> bool:
@@ -146,24 +165,27 @@ class ABB_Robot():
             x=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "pos_x")),
             y=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "pos_y")),
             z=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "pos_z")),
-            rot_q1=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "rot_q1")),
-            rot_q2=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "rot_q2")),
-            rot_q3=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "rot_q3")),
-            rot_q4=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "rot_q4")),
+            q1=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "rot_q1")),
+            q2=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "rot_q2")),
+            q3=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "rot_q3")),
+            q4=float(self._get_rapid_raw_value(self.TASK , self.MODULE , "rot_q4")),
         )
 
     def move_to_cartesian_pose(self , target_pos : CartesianPoint):
         self._set_rapid_value(self.TASK , self.MODULE , "reg1" , str(target_pos.x))
         self._set_rapid_value(self.TASK , self.MODULE , "reg2" , str(target_pos.y))
         self._set_rapid_value(self.TASK , self.MODULE , "reg3" , str(target_pos.z))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg4" , str(target_pos.rot_q1))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg5" , str(target_pos.rot_q2))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg6" , str(target_pos.rot_q3))
-        self._set_rapid_value(self.TASK , self.MODULE , "reg7" , str(target_pos.rot_q4))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg4" , str(target_pos.q1))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg5" , str(target_pos.q2))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg6" , str(target_pos.q3))
+        self._set_rapid_value(self.TASK , self.MODULE , "reg7" , str(target_pos.q4))
 
         self._set_rapid_value(self.TASK , self.MODULE , "RPC_State" , '1')
-        while self._get_rapid_raw_value(self.TASK , self.MODULE , "RPC_State") != '0':
+        curr_rpc = self._get_rapid_raw_value(self.TASK , self.MODULE , "RPC_State")
+        while curr_rpc != '0':
             time.sleep(0.3)
+            curr_rpc = self._get_rapid_raw_value(self.TASK , self.MODULE , "RPC_State")
+            print(f"Current RPC: {curr_rpc}")
 
     def move_to_joint_pose(self , target_pos : JointTarget):
         self._set_rapid_value(self.TASK , self.MODULE , "reg1" , str(target_pos.rax_1))
